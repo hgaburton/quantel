@@ -149,16 +149,6 @@ def pick_search_index(eigval, currHessInd, hessZeroThresh):
     #else:
     #    return None, None
 
-
-def compute_hessian_projectors(wfn, hessian_eigvecs): 
-    Ks = []
-    KNorms = [] 
-    for index in range(hessian_eigvecs.shape[1]):     
-        K, KNorm = compute_singleHessian_projector(wfn, hessian_eigvecs[:,index])
-        Ks.append(K) 
-        KNorms.append(KNorm)  
-    return Ks, KNorms
-
 def compute_singleHessian_projector(wfn, hessian_eigvec): 
     metric = wfn.integrals.overlap_matrix() 
     orb_step = np.zeros((wfn.nmo, wfn.nmo))
@@ -168,12 +158,40 @@ def compute_singleHessian_projector(wfn, hessian_eigvec):
     KNorm = np.sqrt(KNorm) 
     return K, KNorm
 
+def compute_UHF_singleHessian_projector(wfn, hessian_eigvec): 
+    metric = wfn.integrals.overlap_matrix() 
+    orb_step_a = np.zeros((wfn.nmo, wfn.nmo))
+    orb_step_b = np.zeros((wfn.nmo, wfn.nmo))
+    orb_step_a[wfn.rot_idx[0]] = hessian_eigvec[:wfn.nrot[0]]
+    orb_step_b[wfn.rot_idx[1]] = hessian_eigvec[:wfn.nrot[0]]
+    Ks = [] 
+    KNorms = [] 
+    for idx, orb_step in enumerate([ orb_step_a, orb_step_b]): 
+        K = np.linalg.multi_dot([wfn.mo_coeff[idx], (orb_step - orb_step.T), wfn.mo_coeff[idx].T])
+        KNorm = np.einsum("ij,jk,kl,li", K.T, metric, K, metric, optimize="optimal")
+        KNorm = np.sqrt(KNorm)
+        Ks.append(K)
+        KNorms.append(KNorm)
+    return Ks, KNorms
 
 def singleMode_hessian_projection(K, KNorm, prevKs, prevKNorms, metric):  
     approx_proj = []
     for prevInd in range(len(prevKs)):
         numerator = np.einsum("ij,jk,kl,li", K.T, metric, prevKs[prevInd], metric.T, optimize="optimal")
         approx_proj.append(numerator/(prevKNorms[prevInd]*KNorm))
+    maxProjIndex = np.argmax(np.abs(approx_proj))
+    return approx_proj, maxProjIndex 
+
+def singleMode_UHF_hessian_projection(K, KNorm, prevKs, prevKNorms, metric):  
+    approx_proj = []
+    for prevInd in range(len(prevKs)):
+        # This should sum over the spin channels m
+        proj = 0 
+        for spin in range(2): 
+            spin_proj = np.einsum("ij,jk,mkl,li", K[spin].T, metric, prevKs[prevInd][spin], metric.T, optimize="optimal")
+            spin_porj /= (prevKNorms[prevInd][spin]*KNorm[spin])
+            proj += spin_proj 
+        approx_proj.append(proj)
     maxProjIndex = np.argmax(np.abs(approx_proj))
     return approx_proj, maxProjIndex 
 

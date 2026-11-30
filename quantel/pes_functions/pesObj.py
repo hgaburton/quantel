@@ -250,7 +250,7 @@ class PESWalker():
         FoundSolns = False
         wfn = self.get_wfn(startGeom)
         wfn.read_from_disk(startGeom+"/"+self.sol)
-        prevK, prevKNorm = compute_singleHessian_projector(wfn, startEigenpair[1])
+        prevK, prevKNorm = self.compute_singleHessian_projector(wfn, startEigenpair[1])
         prevMetric = wfn.integrals.overlap_matrix().copy()
         prevGeom = startGeom 
         hessInfo = [] 
@@ -301,8 +301,8 @@ class PESWalker():
 
             
             # Passed all checks for convergence, match, etc
-            currKs, currKNorms = compute_hessian_projectors(wfn, eigsystem[1]) 
-            _, MaxProjIndex =  singleMode_hessian_projection(prevK, prevKNorm, currKs, currKNorms, prevMetric)
+            currKs, currKNorms = self.compute_hessian_projectors(wfn, eigsystem[1]) 
+            _, MaxProjIndex =  self.singleMode_hessian_projection(prevK, prevKNorm, currKs, currKNorms, prevMetric)
             hessInfo.append([currGeom, eigsystem[0][MaxProjIndex], eigsystem[1][:,MaxProjIndex], currKs, currKNorms ])
 
             prevMetric = wfn.integrals.overlap_matrix().copy()
@@ -529,6 +529,39 @@ class PESWalker():
         eigval, eigvec, currHessInd = analyse_hessian(wfn, self.hessThresh, exact=self.exactHess)
         return eigval, eigvec, currHessInd 
 
+    def compute_singleHessian_projector(self, wfn, hessian_eigvec): 
+        K = [] 
+        KNorm = [] 
+        if self.method=="csf": 
+            K, KNorm = compute_singleHessian_projector(wfn, hessian_eigvec)
+        elif self.method=="uhf": 
+            K, KNorm = compute_UHF_singleHessian_projector(wfn, hessian_eigvec)
+        else: 
+            raise RuntimeError("wave function method not implemented for hessian projection")
+        return K, KNorm
+
+        
+    def singleMode_hessian_projection(self, K, KNorm, prevKs, prevKNorms, metric):  
+        approx_proj = 0 
+        maxProjIndex = 0  
+        if self.method=="csf": 
+            approx_proj, maxProjIndex = singleMode_hessian_projection( K, KNorm, prevKs, prevKNorms, metric)
+        elif self.method=="uhf": 
+            approx_proj, maxProjIndex = singleMode_UHF_hessian_projection( K, KNorm, prevKs, prevKNorms, metric)
+        else: 
+            raise RuntimeError("wave function method not implemented for hessian projection")
+        return approx_proj, maxProjIndex 
+    
+    
+    def compute_hessian_projectors(self, wfn, hessian_eigvecs): 
+        Ks = []
+        KNorms = [] 
+        for index in range(hessian_eigvecs.shape[1]):
+            K, KNorm = self.compute_singleHessian_projector(wfn, hessian_eigvecs[:,index])
+            Ks.append(K) 
+            KNorms.append(KNorm)  
+        return Ks, KNorms
+
 
     def hessian_projection(self, wfn, currGeom, prevGeom, prevNumSoftModes,  searchInfo, currEigsystem):  
         # This should be able to deal with subspaces of Hessian for larger basis sets. 
@@ -541,7 +574,7 @@ class PESWalker():
             
         # Construct the current Ks. 
         geomVal = self.geom_value(currGeom) 
-        currKs, currKNorms = compute_hessian_projectors(wfn, currEigsystem[1])
+        currKs, currKNorms = self.compute_hessian_projectors(wfn, currEigsystem[1])
         if prevNumSoftModes == 0 :
             # This means that prevKs = None, therefore we can just skip this section and start a new mode branch 
             for _, searchModeIndex in searchInfo:
@@ -571,7 +604,7 @@ class PESWalker():
         
         metric = wfn.integrals.overlap_matrix() 
         for _, searchModeIndex in searchInfo:
-            approx_proj, maxProjIndex = singleMode_hessian_projection(currKs[searchModeIndex], currKNorms[searchModeIndex], prevKs, prevKNorms, metric) 
+            approx_proj, maxProjIndex = self.singleMode_hessian_projection(currKs[searchModeIndex], currKNorms[searchModeIndex], prevKs, prevKNorms, metric) 
             if 1-np.abs(approx_proj[maxProjIndex])> 2e-1:
                 # Start a new self.mode tracker 
                 self.modes.append([(geomVal, currEigsystem[0][searchModeIndex], currEigsystem[1][:,searchModeIndex])])
