@@ -74,7 +74,8 @@ def main():
         ints = PySCFIntegrals(mol,xc=config["jobcontrol"]["xc_functional"],
                                   with_df=config["jobcontrol"]["with_df"],
                                   kscale=config["jobcontrol"]["kscale"],
-                                  dispersion=config["jobcontrol"]["dispersion"])
+                                  dispersion=config["jobcontrol"]["dispersion"],
+                                  skala_double=config["jobcontrol"]["skala_double"])
         if(ints.dispersion_energy() != 0.0):
             print(f" D3 dispersion energy = {ints.dispersion_energy(): 14.8f} Eh\n")
     elif(config["jobcontrol"]["integrals"]=='libint'):

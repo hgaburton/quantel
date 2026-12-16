@@ -177,6 +177,7 @@ class Config(dict):
                                   integrals = getvalue(self.lines,"integrals",str,False,default="pyscf").lower(),
                                   xc_functional = getvalue(self.lines,"xc_functional",str,False,default=None),
                                   dispersion = getbool(self.lines,"dispersion",False,default=None),
+                                  skala_double = getbool(self.lines,"skala_double",False,default=True),
                                   with_df = getbool(self.lines,"with_df",False,default=False),
                                   kscale = getvalue(self.lines,"exchange_factor",float,False,default=1.0),
                                   fcidump = getbool(self.lines,"fcidump",False,default=False),

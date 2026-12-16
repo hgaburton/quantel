@@ -60,7 +60,7 @@ def is_skala_functional(xc):
 class PySCFIntegrals:
     """Wrapper class to call integral functions from PySCF"""
     #"MGGA_C_TPSS"
-    def __init__(self,mol,xc=None,kscale=1.0,with_df=False,auxbasis=None,dispersion=None):
+    def __init__(self,mol,xc=None,kscale=1.0,with_df=False,auxbasis=None,dispersion=None,skala_double=True):
         """ Initialise the PySCF interface from PySCF molecule
                 mol : PySCFMolecule
                     The PySCF molecule object
@@ -70,6 +70,10 @@ class PySCFIntegrals:
                 dispersion : bool
                     Include the D3 dispersion correction for Skala functionals (default = True).
                     Dispersion corrections are not available for other functionals.
+                skala_double : bool
+                    Evaluate Skala functionals in double precision (default = True). If False, use the
+                    published single precision model, which is faster but gives noise of around 1e-8 Eh
+                    in the energy and cannot converge orbital gradients below around 1e-5.
         """
         self.mol = mol
         self.kscale = kscale
@@ -86,7 +90,8 @@ class PySCFIntegrals:
         if(is_skala_functional(self.xc)):
             # Skala is an optional dependency, so the interface is only imported when it is needed
             from quantel.ints.skala_interface import setup_skala
-            self.ni, self.grid, self.edisp = setup_skala(self.mol, self.xc, dispersion=(dispersion is not False))
+            self.ni, self.grid, self.edisp = setup_skala(self.mol, self.xc, dispersion=(dispersion is not False),
+                                                             double=skala_double)
             # Skala functionals contain no exact exchange
             self.omega, self.alpha, self.hybrid_K = 0.0, 0.0, 0.0
         elif(self.xc is not None):

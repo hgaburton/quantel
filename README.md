@@ -81,8 +81,17 @@ The model weights are downloaded and cached the first time the functional is use
 correction that Skala was trained with is included in the energy by default, and can be turned off
 with `dispersion false` (or `PySCFIntegrals(..., dispersion=False)`).
 
-Skala is evaluated in single precision, which gives noise of around 1e-8 Eh in the energy. Orbital
-optimisation therefore stalls at a gradient of around 1e-5, so use a convergence threshold of 5e-5
-or looser. For the same reason, the Hessian index should be computed with analytic Hessian-vector 
-products, `get_davidson_hessian_index(approx_hess=False)`, since the Davidson solver does not 
-converge with the default finite-difference products.
+The published Skala models are hard-coded to single precision, which gives noise of around 1e-8 Eh
+in the energy and stops orbital optimisation at a gradient of around 1e-5. By default, quantel
+therefore rebuilds the network from the Python implementation in the `skala` package with the
+published weights and evaluates it in double precision. This changes the energy by around 1e-8 Eh
+and is 1.3–1.5 times slower per evaluation, but allows the default convergence thresholds to be
+used. The rebuilt network is checked against the published model when the integrals are set up
+(this takes a few seconds), and quantel falls back to the published model with a warning if it
+does not match or is not available (e.g. for `skala-1.0`).
+
+The published single precision model can be requested with `skala_double false` (or
+`PySCFIntegrals(..., skala_double=False)`). In that case, use a convergence threshold of 5e-5 or
+looser and compute the Hessian index with analytic Hessian-vector products,
+`get_davidson_hessian_index(approx_hess=False)`, since the Davidson solver does not converge with
+the default finite-difference products in single precision.

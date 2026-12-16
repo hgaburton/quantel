@@ -20,6 +20,9 @@ DFT inputs:
                                   names or a Skala neural functional, e.g. skala-1.1 (requires the skala package). 
                                   Default = None
   dispersion    bool : [Optional] Include D3 dispersion correction for Skala functionals. Default = True
+  skala_double  bool : [Optional] Evaluate Skala functionals in double precision. If False, use the published 
+                                  single precision model (faster, but orbital gradients cannot be converged 
+                                  below around 1e-5). Default = True
 
 CASSCF inputs:
 --------------

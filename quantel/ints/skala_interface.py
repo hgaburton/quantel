@@ -5,6 +5,7 @@
     PySCFIntegrals when a Skala functional is requested (e.g. xc='skala-1.1').
 """
 import logging
+import warnings
 import numpy as np
 
 try:
@@ -121,30 +122,82 @@ class QuantelSkalaNumInt(SkalaNumInt):
         return np.stack([v.numpy() for v in v1], axis=1).reshape(dm1.shape)
 
 
-def setup_skala(mol, xc, dispersion=True):
+def _double_precision_functional(mol, grid, traced):
+    """ Rebuild a published Skala functional in double precision.
+
+        The published models are TorchScript archives with single precision hard-coded, which gives
+        noise of around 1e-8 Eh in the energy and stops orbital optimisation at gradients of around 1e-5.
+        Here the network is instead constructed from the Python implementation in the skala package
+        using the published weights, and then converted to double precision.
+
+        The network dimensions are read from the published weights, which are loaded strictly. The
+        rebuilt network is then checked against the published model (both in single precision) for a
+        guess density on the grid of this molecule. An exception is raised if anything does not match.
+    """
+    from pyscf import scf
+    from skala.functional.model import SkalaFunctional
+
+    weights = {key: value.clone() for key, value in traced._traced_model.state_dict().items()}
+    layer0 = "non_local_layers.0."
+    num_non_local = len({key.split(".")[1] for key in weights if key.startswith("non_local_layers.")})
+    num_output    = sum(key.startswith("output_model.") and key.endswith(".weight") for key in weights)
+    functional = SkalaFunctional(
+        lmax                 = sum(key.startswith(layer0 + "coarse_linear.weight_") for key in weights) - 1,
+        num_mid_layers       = num_non_local + num_output - 1,
+        num_non_local_layers = num_non_local,
+        non_local_hidden_nf  = weights[layer0 + "pre_down_layer.0.weight"].shape[0],
+        correlation          = max(int(key.rsplit("_", 1)[1]) for key in weights
+                                   if key.startswith(layer0 + "symmetric_product.contractions.0.u_matrix_")))
+    functional.load_state_dict(weights, strict=True)
+    functional.eval()
+    for param in functional.parameters():
+        param.requires_grad_(False)
+
+    # Check that the rebuilt network reproduces the published model before changing the precision
+    dm = scf.hf.init_guess_by_minao(mol)
+    exc_ref, exc_new = (QuantelSkalaNumInt(func, max_memory=mol.max_memory).nr_uks(mol, grid, None, dm)[1]
+                        for func in (traced, functional))
+    if(not abs(exc_new - exc_ref) <= 1e-6 * abs(exc_ref)):
+        raise RuntimeError(f"rebuilt network gives Exc = {exc_new:.10f} Eh, but the published model gives {exc_ref:.10f} Eh")
+
+    return functional.double()
+
+
+def setup_skala(mol, xc, dispersion=True, double=True):
     """ Initialise the numerical integration for a Skala functional
             mol        : PySCF molecule
             xc         : Name of the Skala functional, e.g. 'skala-1.1'
             dispersion : Include the D3 dispersion correction that the functional was trained with
+            double     : Evaluate the functional in double precision. If False, or if the double precision
+                         network cannot be built, the published single precision model is used.
         Returns:
             QuantelSkalaNumInt : The numerical integration object
             UnsortableGrids    : The integration grid
             float              : The dispersion energy
     """
     # Load the functional (model weights are downloaded and cached the first time this is called)
-    functional = load_functional(xc.strip())
-    if(isinstance(functional, str)):
+    traced = load_functional(xc.strip())
+    if(isinstance(traced, str)):
         raise ValueError(f"'{xc}' is not a Skala functional")
-    ni = QuantelSkalaNumInt(functional, max_memory=mol.max_memory)
 
     # Skala requires the grid points to stay ordered by atom, without any padding
     grid = UnsortableGrids(mol)
     grid.alignment = 1
     grid.build(mol, sort_grids=False)
 
+    functional = traced
+    if(double):
+        try:
+            functional = _double_precision_functional(mol, grid, traced)
+        except Exception as err:
+            warnings.warn(f"Could not build '{xc.strip()}' in double precision ({type(err).__name__}: {err}). "
+                          "Using the published single precision model, for which orbital optimisation "
+                          "cannot converge gradients below around 1e-5.")
+    ni = QuantelSkalaNumInt(functional, max_memory=mol.max_memory)
+
     # Dispersion correction is a constant for fixed geometry
     edisp = 0.0
-    d3 = functional.get_d3_settings()
+    d3 = traced.get_d3_settings()
     if(dispersion and (d3 is not None)):
         from dftd3.pyscf import DFTD3Dispersion
         edisp = float(DFTD3Dispersion(mol, d3).kernel()[0])
