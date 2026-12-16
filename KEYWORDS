@@ -14,6 +14,13 @@ Wavefunction:
   dist_thresh         float : [Optional] Threshold overlap for considering two solution to be distrinct. Default = 1e-8
   oscillator_strength  bool : [Optional] Compute oscillator strengths from a given reference state. Default = False
 
+DFT inputs:
+--------------
+  xc_functional  str : [Optional] Exchange-correlation functional for Kohn-Sham methods, using PySCF functional 
+                                  names or a Skala neural functional, e.g. skala-1.1 (requires the skala package). 
+                                  Default = None
+  dispersion    bool : [Optional] Include D3 dispersion correction for Skala functionals. Default = True
+
 CASSCF inputs:
 --------------
   active_space  int int : [Required] Number of active orbitals and number of active electrons

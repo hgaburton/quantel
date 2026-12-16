@@ -76,10 +76,13 @@ class ROKS(CSF):
                         np.einsum('v,vpq->pq',self.beta[w],self.vd[1:],optimize='optimal') - 0.5 * self.vd[0],optimize='optimal')
         # xc-potential energy
         Exc = self.exc
+        # Dispersion correction (only non-zero for functionals that include one, e.g. Skala)
+        Edisp = self.integrals.dispersion_energy()
         # Save components
-        self.energy_components = dict(Nuclear=En, One_Electron=E1, Coulomb=EJ, 
+        self.energy_components = dict(Nuclear=En, One_Electron=E1, Coulomb=EJ,
                                       ROHF_Exchange=EK, Exchange_Correlation=Exc)
-        return En + E1 + EJ + EK + Exc
+        if(Edisp != 0.0): self.energy_components["Dispersion"] = Edisp
+        return En + E1 + EJ + EK + Exc + Edisp
     
 
     @property

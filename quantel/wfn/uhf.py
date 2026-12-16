@@ -89,7 +89,10 @@ class UHF(Wavefunction):
         self.energy_components["Two-Electron (alfa)"] = E2_alfa
         self.energy_components["Two-Electron (beta)"]  = E2_beta
         self.energy_components["Exchange_Correlation"] = Exc
-        return En + E1_alfa + E1_beta + E2_alfa + E2_beta + Exc 
+        # Dispersion correction (only non-zero for functionals that include one, e.g. Skala)
+        Edisp = self.integrals.dispersion_energy() if self.with_xc else 0.0
+        if(Edisp != 0.0): self.energy_components["Dispersion"] = Edisp
+        return En + E1_alfa + E1_beta + E2_alfa + E2_beta + Exc + Edisp
 
     @property
     def sz(self): 

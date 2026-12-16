@@ -78,9 +78,12 @@ class RHF(Wavefunction):
         E2 = np.einsum('pq,pq', self.JK, self.dens, optimize="optimal")
         # Exchange correlation
         Exc = self.exc
+        # Dispersion correction (only non-zero for functionals that include one, e.g. Skala)
+        Edisp = self.integrals.dispersion_energy() if self.with_xc else 0.0
         # Save components
         self.energy_components = dict(Nuclear=En, One_Electron=E1, Two_Electron=E2, Exchange_Correlation=Exc)
-        return En + E1 + E2 + Exc
+        if(Edisp != 0.0): self.energy_components["Dispersion"] = Edisp
+        return En + E1 + E2 + Exc + Edisp
 
     @property
     def s2(self):

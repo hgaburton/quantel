@@ -63,3 +63,26 @@ already have the environment, apply it manually:
 conda env config vars set OPENBLAS_NUM_THREADS=1 -n quantel
 conda activate quantel
 ```
+
+### Optional — Skala neural functional
+
+The [Skala](https://github.com/microsoft/skala) neural exchange-correlation functional can be used
+for Kohn–Sham calculations with the PySCF integral interface (e.g. CSF-ROKS) by setting
+`xc_functional skala-1.1` in the input file, or `PySCFIntegrals(mol, xc='skala-1.1')` in a script
+(see `examples/test_roks_skala.py`). This requires the `skala` package and PyTorch, which are not
+installed by default:
+```
+conda install -c conda-forge skala
+```
+On macOS, avoid installing PyTorch with `pip`: the PyPI wheels bundle their own copy of the OpenMP
+runtime, which clashes with the one loaded by quantel (`OMP: Error #15`).
+
+The model weights are downloaded and cached the first time the functional is used. The D3 dispersion
+correction that Skala was trained with is included in the energy by default, and can be turned off
+with `dispersion false` (or `PySCFIntegrals(..., dispersion=False)`).
+
+Skala is evaluated in single precision, which gives noise of around 1e-8 Eh in the energy. Orbital
+optimisation therefore stalls at a gradient of around 1e-5, so use a convergence threshold of 5e-5
+or looser. For the same reason, the Hessian index should be computed with analytic Hessian-vector 
+products, `get_davidson_hessian_index(approx_hess=False)`, since the Davidson solver does not 
+converge with the default finite-difference products.

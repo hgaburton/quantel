@@ -53,26 +53,43 @@ class PySCFMolecule(gto.Mole):
             print("  {:>4s}: {: 10.6f}  {: 10.6f}  {: 10.6f}".format(ID,coords[0],coords[1],coords[2]))
 
 
+def is_skala_functional(xc):
+    """Check if the functional name refers to a Skala neural functional, e.g. 'skala-1.1'"""
+    return isinstance(xc,str) and xc.strip().lower().startswith("skala")
+
 class PySCFIntegrals:
     """Wrapper class to call integral functions from PySCF"""
     #"MGGA_C_TPSS"
-    def __init__(self,mol,xc=None,kscale=1.0,with_df=False,auxbasis=None):
+    def __init__(self,mol,xc=None,kscale=1.0,with_df=False,auxbasis=None,dispersion=None):
         """ Initialise the PySCF interface from PySCF molecule
                 mol : PySCFMolecule
                     The PySCF molecule object
                 xc  : str
-                    The exchange-correlation functional
+                    The exchange-correlation functional. This can be any PySCF functional,
+                    or a Skala neural functional such as 'skala-1.1' (requires the skala package)
+                dispersion : bool
+                    Include the D3 dispersion correction for Skala functionals (default = True).
+                    Dispersion corrections are not available for other functionals.
         """
         self.mol = mol
         self.kscale = kscale
-        
+
         # Initialise overlap matrix and orthogonalisation matrix
         self.S = self.mol.intor("int1e_ovlp")
         self.X = orthogonalisation_matrix(self.S)
         # Initialise one-electron integrals
         self.oei = self.mol.intor("int1e_kin") + self.mol.intor("int1e_nuc")
         self.xc = xc
-        if(self.xc is not None):
+        self.edisp = 0.0
+        if(dispersion and not is_skala_functional(self.xc)):
+            raise NotImplementedError("Dispersion corrections are only available for Skala functionals")
+        if(is_skala_functional(self.xc)):
+            # Skala is an optional dependency, so the interface is only imported when it is needed
+            from quantel.ints.skala_interface import setup_skala
+            self.ni, self.grid, self.edisp = setup_skala(self.mol, self.xc, dispersion=(dispersion is not False))
+            # Skala functionals contain no exact exchange
+            self.omega, self.alpha, self.hybrid_K = 0.0, 0.0, 0.0
+        elif(self.xc is not None):
             # Initialise the grid for numerical integration
             self.grid = dft.gen_grid.Grids(self.mol)
             # Initialise numerical integration
@@ -116,7 +133,11 @@ class PySCFIntegrals:
     def scalar_potential(self):
         """Return the nuclear repulsion energy"""
         return self.mol.energy_nuc()
-    
+
+    def dispersion_energy(self):
+        """Return the dispersion correction to the xc functional (zero unless using a Skala functional)"""
+        return self.edisp
+
     def overlap_matrix(self):
         """Return the overlap matrix"""
         return self.S
